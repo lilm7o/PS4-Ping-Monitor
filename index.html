@@ -1,54 +1,138 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PS4 Ping Monitor</title>
+<title>PS4 Control Center</title>
 <style>
+* { box-sizing: border-box }
 body {
-  background: #111827;
-  color: white;
-  font: 20px sans-serif;
-  text-align: center;
-  padding: 32px;
+  margin: 0; padding: 20px; background: #101827;
+  color: #f1f5f9; font: 17px system-ui, sans-serif;
 }
-button {
-  font: inherit;
-  padding: 12px 24px;
-  border-radius: 12px;
+main { max-width: 560px; margin: auto }
+h1 { font-size: 27px }
+section {
+  background: #1e293b; border-radius: 18px;
+  padding: 18px; margin: 16px 0;
 }
+h2 { margin-top: 0; font-size: 21px }
+input, button {
+  font: inherit; border: 0; border-radius: 10px; padding: 11px;
+}
+input { max-width: 100%; background: #f8fafc; color: #111827 }
+button { background: #2563eb; color: white; cursor: pointer }
+button:disabled { opacity: .6 }
+.track { height: 14px; background: #475569; border-radius: 20px; overflow: hidden }
+#bar { height: 100%; background: #38bdf8; width: 43% }
+small { color: #cbd5e1 }
+li { margin: 10px 0; overflow-wrap: anywhere }
 </style>
-<h1>مراقبة الاتصال</h1>
-<p id="result">اضغط لبدء الاختبار</p>
-<button id="start">ابدأ الاختبار</button>
+</head>
+<body>
+<main>
+<h1>PS4 Control Center</h1>
+<small>PS4 Slim · CUH-2216A</small>
+
+<section>
+<h2>التخزين الخارجي</h2>
+<label>السعة بالجيجابايت
+<input id="total" type="number" min="1" value="1000">
+</label>
+<p><label>المستخدم بالجيجابايت
+<input id="used" type="number" min="0" value="430">
+</label></p>
+<div class="track"><div id="bar"></div></div>
+<p id="storage"></p>
+</section>
+
+<section>
+<h2>مكتبة الألعاب</h2>
+<form id="gameForm">
+<input id="game" placeholder="اسم اللعبة" required maxlength="100">
+<button>إضافة</button>
+</form>
+<ul id="games"></ul>
+<small>القائمة محفوظة في هذا المتصفح.</small>
+</section>
+
+<section>
+<h2>اختبار الاتصال</h2>
+<button id="test">ابدأ الاختبار</button>
+<p id="result" aria-live="polite">جاهز</p>
+<small>يقيس وقت طلب الصفحة من الآيفون، وليس بنق اللعبة.</small>
+</section>
+</main>
 <script>
-const button = document.querySelector("#start");
-const result = document.querySelector("#result");
-button.onclick = async () => {
-  button.disabled = true;
-  const samples = [];
+const $ = id => document.getElementById(id);
+function storage() {
+  const t = Number($("total").value);
+  const u = Number($("used").value);
+  if (t <= 0 || u < 0 || u > t) {
+    $("storage").textContent = "راجع أرقام المساحة";
+    $("bar").style.width = "0%";
+    return;
+  }
+  const pct = Math.round(u / t * 100);
+  $("bar").style.width = pct + "%";
+  $("storage").textContent =
+    "المستخدم " + pct + "% · المتبقي " + (t-u) + " GB";
+  try { localStorage.setItem("ps4-storage", JSON.stringify([t,u])); } catch {}
+}
+try {
+  const s = JSON.parse(localStorage.getItem("ps4-storage"));
+  if (s) { $("total").value = s[0]; $("used").value = s[1]; }
+} catch {}
+$("total").oninput = storage;
+$("used").oninput = storage;
+storage();
+
+let games = [];
+try { games = JSON.parse(localStorage.getItem("ps4-games") || "[]"); } catch {}
+function showGames() {
+  $("games").replaceChildren();
+  games.forEach((name, i) => {
+    const li = document.createElement("li");
+    li.textContent = name + " ";
+    const b = document.createElement("button");
+    b.textContent = "حذف";
+    b.onclick = () => { games.splice(i, 1); showGames(); };
+    li.append(b);
+    $("games").append(li);
+  });
+  try { localStorage.setItem("ps4-games", JSON.stringify(games)); } catch {}
+}
+$("gameForm").onsubmit = e => {
+  e.preventDefault();
+  const name = $("game").value.trim();
+  if (name) games.push(name);
+  $("game").value = "";
+  showGames();
+};
+showGames();
+
+$("test").onclick = async () => {
+  $("test").disabled = true;
+  const times = [];
+  let failed = 0;
   for (let i = 0; i < 5; i++) {
+    $("result").textContent = "جاري الاختبار " + (i+1) + "/5";
     try {
       const start = performance.now();
-      const response = await fetch(
-        "index.html?t=" + Date.now(), {cache: "no-store"}
-      );
-      if (!response.ok) throw new Error();
-      await response.text();
-      const ms = Math.round(performance.now() - start);
-      samples.push(ms);
-      result.textContent = "آخر طلب: " + ms + " ms";
-    } catch {
-      result.textContent = "تعذّر الاتصال بالموقع";
-    }
-    await new Promise(r => setTimeout(r, 2000));
+      const r = await fetch("./index.html?t=" + Date.now(), {cache:"no-store"});
+      if (!r.ok) throw new Error();
+      await r.text();
+      times.push(performance.now() - start);
+    } catch { failed++; }
+    await new Promise(r => setTimeout(r, 1000));
   }
-  if (samples.length) {
-    const avg = Math.round(
-      samples.reduce((a, b) => a + b, 0) / samples.length
-    );
-    result.textContent = "متوسط الطلبات الناجحة: " + avg + " ms";
-  }
-  button.disabled = false;
+  $("result").textContent = times.length
+    ? "متوسط الطلبات الناجحة: " +
+      Math.round(times.reduce((a,b) => a+b, 0) / times.length) +
+      " ms · الطلبات الفاشلة: " + failed
+    : "تعذّر الاتصال بالموقع";
+  $("test").disabled = false;
 };
 </script>
+</body>
 </html>
