@@ -1,0 +1,17 @@
+getFPS() function:
+```
+//vars
+int v_ctime, v_frames, v_prevtime, v_prevframes, g_fps = -1, g_prevfps, v_max = 60;
+int getFPS() {
+        v_ctime = GET_GAME_TIMER();
+        v_frames = GET_FRAME_COUNT();
+        if(g_fps <= v_max && g_fps >= 0)
+        g_prevfps = g_fps;
+        if((v_ctime - v_prevtime) > 1000) {
+            g_fps = (v_frames - v_prevframes) - 1 <= v_max ? (v_frames - v_prevframes) - 1 : g_prevfps;
+            v_prevtime = v_ctime;
+            v_prevframes = v_frames;
+        }
+        return g_fps;
+ }
+```
